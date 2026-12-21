@@ -145,4 +145,23 @@ final class AppConfigTests: XCTestCase {
         XCTAssertEqual(decoded.dataProvider, original.dataProvider)
         XCTAssertEqual(decoded.showNetworkFees, original.showNetworkFees)
     }
+
+    func testCoinbaseProviderMetadataAndCodableRoundTrip() throws {
+        XCTAssertEqual(DataProvider.coinbase.displayName, "Coinbase")
+        XCTAssertEqual(DataProvider.coinbase.quoteLabel, "USD")
+
+        let decoded = try JSONDecoder().decode(
+            AppConfig.self,
+            from: Data(#"{"dataProvider":"coinbase"}"#.utf8)
+        )
+        XCTAssertEqual(decoded.dataProvider, .coinbase)
+
+        var original = AppConfig.default
+        original.dataProvider = .coinbase
+        let roundTripped = try JSONDecoder().decode(
+            AppConfig.self,
+            from: try JSONEncoder().encode(original)
+        )
+        XCTAssertEqual(roundTripped.dataProvider, .coinbase)
+    }
 }

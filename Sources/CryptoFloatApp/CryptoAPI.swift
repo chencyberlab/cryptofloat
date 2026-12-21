@@ -5,6 +5,7 @@ class CryptoAPI {
     static let shared = CryptoAPI()
     private let kuCoinBaseURL = "https://api.kucoin.com"
     private let binanceBaseURL = "https://data-api.binance.vision"
+    private let coinbaseBaseURL = "https://api.coinbase.com"
     private let coinGeckoBaseURL = "https://api.coingecko.com/api/v3"
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -54,10 +55,10 @@ class CryptoAPI {
         return results
     }
 
-    private func makeURL(baseURL: String, path: String, queryItems: [URLQueryItem]) -> URL? {
+    private func makeURL(baseURL: String, path: String, queryItems: [URLQueryItem] = []) -> URL? {
         guard var components = URLComponents(string: baseURL) else { return nil }
         components.path = path
-        components.queryItems = queryItems
+        components.queryItems = queryItems.isEmpty ? nil : queryItems
         return components.url
     }
 
@@ -112,6 +113,8 @@ class CryptoAPI {
             fetchKuCoinPrice(for: symbol, completion: delivered)
         case .binance:
             fetchBinancePrice(for: symbol, completion: delivered)
+        case .coinbase:
+            fetchCoinbasePrice(for: symbol, completion: delivered)
         case .coinGecko:
             fetchCoinGeckoPrice(for: symbol, completion: delivered)
         }
@@ -159,6 +162,26 @@ class CryptoAPI {
         }
     }
 
+    private func fetchCoinbasePrice(for symbol: String, completion: @escaping (PriceData) -> Void) {
+        let pair = "\(symbol.uppercased())-USD"
+        guard let url = makeURL(
+            baseURL: coinbaseBaseURL,
+            path: "/api/v3/brokerage/market/products/\(pair)"
+        ) else {
+            completion(errorPrice())
+            return
+        }
+
+        request(url) { data in
+            guard let data = data,
+                  let price = MarketPayloadParser.coinbasePrice(from: data) else {
+                completion(self.errorPrice())
+                return
+            }
+            completion(price)
+        }
+    }
+
     private func fetchCoinGeckoPrice(for symbol: String, completion: @escaping (PriceData) -> Void) {
         guard let id = coinGeckoID(for: symbol) else {
             completion(errorPrice())
@@ -188,11 +211,19 @@ class CryptoAPI {
     }
 
     func fetchAllPrices(for symbols: [String], provider: DataProvider, completion: @escaping ([String: PriceData]) -> Void) {
-        if provider == .coinGecko {
+        switch provider {
+        case .coinbase:
+            fetchCoinbaseAllPrices(for: symbols) { [weak self] results in
+                self?.deliverOnMain(results, to: completion)
+            }
+            return
+        case .coinGecko:
             fetchCoinGeckoAllPrices(for: symbols) { [weak self] results in
                 self?.deliverOnMain(results, to: completion)
             }
             return
+        case .kuCoin, .binance:
+            break
         }
 
         let group = DispatchGroup()
@@ -210,6 +241,52 @@ class CryptoAPI {
         }
 
         group.notify(queue: .main) {
+            completion(results)
+        }
+    }
+
+    private func fetchCoinbaseAllPrices(for symbols: [String], completion: @escaping ([String: PriceData]) -> Void) {
+        guard !symbols.isEmpty else {
+            completion([:])
+            return
+        }
+
+        var productIDsBySymbol: [String: String] = [:]
+        var queryItems = [URLQueryItem(name: "product_type", value: "SPOT")]
+        var seenProductIDs: Set<String> = []
+        for symbol in symbols {
+            let productID = "\(symbol.uppercased())-USD"
+            productIDsBySymbol[symbol] = productID
+            if seenProductIDs.insert(productID).inserted {
+                queryItems.append(URLQueryItem(name: "product_ids", value: productID))
+            }
+        }
+
+        guard let url = makeURL(
+            baseURL: coinbaseBaseURL,
+            path: "/api/v3/brokerage/market/products",
+            queryItems: queryItems
+        ) else {
+            completion(errorPrices(for: symbols))
+            return
+        }
+
+        request(url) { data in
+            var results = self.errorPrices(for: symbols)
+
+            guard let data = data else {
+                completion(results)
+                return
+            }
+
+            let parsed = MarketPayloadParser.coinbasePrices(
+                from: data,
+                productIDsBySymbol: productIDsBySymbol
+            )
+            for (symbol, price) in parsed {
+                results[symbol] = price
+            }
+
             completion(results)
         }
     }
@@ -269,6 +346,8 @@ class CryptoAPI {
             fetchKuCoinSparkline(for: symbol, completion: delivered)
         case .binance:
             fetchBinanceSparkline(for: symbol, completion: delivered)
+        case .coinbase:
+            fetchCoinbaseSparkline(for: symbol, completion: delivered)
         case .coinGecko:
             fetchCoinGeckoSparkline(for: symbol, completion: delivered)
         }
@@ -328,6 +407,33 @@ class CryptoAPI {
         }
     }
 
+    private func fetchCoinbaseSparkline(for symbol: String, completion: @escaping ([Double]) -> Void) {
+        let pair = "\(symbol.uppercased())-USD"
+        let end = Int(Date().timeIntervalSince1970)
+        let start = end - 60 * 60 * 26  // 26h window to comfortably capture 24 hourly candles
+        guard let url = makeURL(
+            baseURL: coinbaseBaseURL,
+            path: "/api/v3/brokerage/market/products/\(pair)/candles",
+            queryItems: [
+                URLQueryItem(name: "granularity", value: "ONE_HOUR"),
+                URLQueryItem(name: "start", value: "\(start)"),
+                URLQueryItem(name: "end", value: "\(end)")
+            ]
+        ) else {
+            completion([])
+            return
+        }
+
+        request(url) { data in
+            guard let data = data,
+                  let points = MarketPayloadParser.coinbaseCandlePoints(from: data) else {
+                completion([])
+                return
+            }
+            completion(Array(points.suffix(25)).map(\.price))
+        }
+    }
+
     private func fetchCoinGeckoSparkline(for symbol: String, completion: @escaping ([Double]) -> Void) {
         fetchCoinGeckoMarketChart(for: symbol, days: 1) { points in
             completion(SeriesUtilities.evenlySampled(points.map(\.price), maximumCount: 32))
@@ -345,6 +451,8 @@ class CryptoAPI {
             fetchKuCoinSevenDayChart(for: symbol, completion: delivered)
         case .binance:
             fetchBinanceSevenDayChart(for: symbol, completion: delivered)
+        case .coinbase:
+            fetchCoinbaseSevenDayChart(for: symbol, completion: delivered)
         case .coinGecko:
             fetchCoinGeckoMarketChart(for: symbol, days: 7) { points in
                 delivered(SeriesUtilities.evenlySampled(points, maximumCount: 90))
@@ -402,6 +510,33 @@ class CryptoAPI {
                 return
             }
             completion(points)
+        }
+    }
+
+    private func fetchCoinbaseSevenDayChart(for symbol: String, completion: @escaping ([ChartPoint]) -> Void) {
+        let pair = "\(symbol.uppercased())-USD"
+        let end = Int(Date().timeIntervalSince1970)
+        let start = end - 60 * 60 * 24 * 7
+        guard let url = makeURL(
+            baseURL: coinbaseBaseURL,
+            path: "/api/v3/brokerage/market/products/\(pair)/candles",
+            queryItems: [
+                URLQueryItem(name: "granularity", value: "TWO_HOUR"),
+                URLQueryItem(name: "start", value: "\(start)"),
+                URLQueryItem(name: "end", value: "\(end)")
+            ]
+        ) else {
+            completion([])
+            return
+        }
+
+        request(url) { data in
+            guard let data = data,
+                  let points = MarketPayloadParser.coinbaseCandlePoints(from: data) else {
+                completion([])
+                return
+            }
+            completion(Array(points.suffix(90)))
         }
     }
 

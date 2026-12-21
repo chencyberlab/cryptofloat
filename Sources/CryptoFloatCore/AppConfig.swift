@@ -21,19 +21,21 @@ enum FloatingWidgetMode: String, Codable {
 enum DataProvider: String, Codable, CaseIterable {
     case kuCoin
     case binance
+    case coinbase
     case coinGecko
 
     var displayName: String {
         switch self {
         case .kuCoin: return "KuCoin"
         case .binance: return "Binance"
+        case .coinbase: return "Coinbase"
         case .coinGecko: return "CoinGecko"
         }
     }
 
     var quoteLabel: String {
         switch self {
-        case .coinGecko: return "USD"
+        case .coinbase, .coinGecko: return "USD"
         case .kuCoin, .binance: return "USDT"
         }
     }

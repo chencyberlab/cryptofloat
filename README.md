@@ -17,7 +17,7 @@ A native macOS menu bar app for tracking cryptocurrency prices in a floating, dr
 - **Menu-bar ticker** - optionally show one tracked coin's price in the macOS menu bar.
 - **Background-only transparency** - the widget background fades from 50% to 100%, while text and charts stay readable.
 - **Selectable color themes** - keep the default CryptoFloat look or switch to Tokyo Night, Dracula, Nord, Catppuccin Mocha, One Dark Pro, Everforest Dark, Gruvbox Dark, or Cyberpunk Neon.
-- **Selectable data sources** - switch between KuCoin, Binance, and CoinGecko from the menu bar.
+- **Selectable data sources** - switch between KuCoin, Binance, Coinbase, and CoinGecko from the menu bar.
 - **Color-coded movement** - green/red 24h changes, price-change flashes, arrows, and accent tinting.
 - **Resilient updates** - keeps the last known price during network hiccups and shows updated/reconnecting status.
 - **Accessible native controls** - keyboard activation, VoiceOver summaries, Reduce Motion, and Reduce Transparency are supported.
@@ -33,6 +33,7 @@ CryptoFloat can use multiple public market-data providers:
 | --- | --- | --- |
 | KuCoin | `SYMBOL-USDT` | Default source; exchange-style market stats and candles |
 | Binance | `SYMBOLUSDT` | Uses Binance public market-data ticker and kline endpoints |
+| Coinbase | `SYMBOL-USD` | Uses Coinbase Advanced Trade public market-data product and candle endpoints |
 | CoinGecko | USD | Uses CoinGecko aggregate market data; common symbols are mapped to CoinGecko coin IDs |
 
 Current price and 24h change use the selected provider. Row sparklines and 7-day chart popups also switch with the selected provider.
@@ -113,13 +114,13 @@ cp -r CryptoFloat.app /Applications/
 | Expand/Collapse Prices | Same as clicking the floating widget |
 | Floating Widget | Choose Simple Bitcoin or Marquee Prices |
 | Theme | Choose the active color scheme |
-| Data Source | Choose KuCoin, Binance, or CoinGecko |
+| Data Source | Choose KuCoin, Binance, Coinbase, or CoinGecko |
 | Transparency | Adjust background opacity from 50% to 100% |
 | Refresh Rate | Choose update interval from 5 seconds to 5 minutes |
 | Show Sparklines | Toggle row mini charts |
 | Show Network Fees | Toggle ETH/BTC fee estimates below the price panel |
 | Menu Bar Display | Show a coin's price in the macOS menu bar, or only the Bitcoin symbol |
-| Add Cryptocurrency... | Add a tracked symbol paired with USDT |
+| Add Cryptocurrency... | Add a tracked symbol for the active data source |
 | Remove Cryptocurrency | Remove a tracked symbol |
 | Reset to Defaults | Restore BTC, ETH, SOL and default settings |
 | Refresh Now | Force a price refresh |
@@ -131,7 +132,7 @@ cp -r CryptoFloat.app /Applications/
 2. Select **Add Cryptocurrency...**.
 3. Enter a trading symbol such as `BTC`, `ETH`, `SOL`, or `DOGE`.
 
-CryptoFloat tracks the symbol through the currently selected data source. KuCoin and Binance use USDT pairs; CoinGecko uses USD aggregate market data for supported mapped symbols.
+CryptoFloat tracks the symbol through the currently selected data source. KuCoin and Binance use USDT pairs; Coinbase uses USD pairs; CoinGecko uses USD aggregate market data for supported mapped symbols.
 
 Common symbols:
 
@@ -145,7 +146,7 @@ Common symbols:
 - `AVAX` - Avalanche
 - `LINK` - Chainlink
 
-Any symbol listed against USDT on the selected exchange source should work. CoinGecko works best for common symbols already mapped in the app.
+Any symbol listed in the active quote currency (USDT on KuCoin/Binance, USD on Coinbase) should work. CoinGecko works best for common symbols already mapped in the app.
 
 ## Build Output
 
@@ -219,6 +220,7 @@ Example:
 
 - `"kuCoin"` - KuCoin `SYMBOL-USDT`
 - `"binance"` - Binance `SYMBOLUSDT`
+- `"coinbase"` - Coinbase `SYMBOL-USD`
 - `"coinGecko"` - CoinGecko USD aggregate market data
 
 `theme` can be:
@@ -256,7 +258,7 @@ xcode-select --install
 
 - Check your internet connection.
 - The selected data provider may be temporarily unavailable or region-restricted.
-- The symbol may not be listed against USDT on the selected exchange source.
+- The symbol may not be listed in the active quote currency (USDT on KuCoin/Binance, USD on Coinbase) on the selected exchange source.
 - CoinGecko may not have a built-in mapping for that symbol.
 - Use **Refresh Now** from the menu bar.
 

@@ -26,6 +26,40 @@ enum MarketPayloadParser {
         )
     }
 
+    static func coinbasePrice(from data: Data) -> PriceData? {
+        guard let json = jsonDictionary(from: data) else { return nil }
+        return coinbasePrice(fromProduct: json)
+    }
+
+    static func coinbasePrices(
+        from data: Data,
+        productIDsBySymbol: [String: String]
+    ) -> [String: PriceData] {
+        guard let json = jsonDictionary(from: data),
+              let products = json["products"] as? [[String: Any]] else {
+            return [:]
+        }
+
+        var symbolsByProductID: [String: [String]] = [:]
+        for (symbol, productID) in productIDsBySymbol {
+            symbolsByProductID[productID.uppercased(), default: []].append(symbol)
+        }
+
+        var prices: [String: PriceData] = [:]
+        for product in products {
+            guard let productID = product["product_id"] as? String,
+                  let symbols = symbolsByProductID[productID.uppercased()],
+                  let price = coinbasePrice(fromProduct: product) else {
+                continue
+            }
+
+            for symbol in symbols {
+                prices[symbol] = price
+            }
+        }
+        return prices
+    }
+
     static func coinGeckoPrice(from data: Data, id: String) -> PriceData? {
         return coinGeckoPrices(from: data, idsBySymbol: [id: id])[id]
     }
@@ -86,6 +120,22 @@ enum MarketPayloadParser {
         return SeriesUtilities.normalizedChartPoints(points)
     }
 
+    static func coinbaseCandlePoints(from data: Data) -> [ChartPoint]? {
+        guard let json = jsonDictionary(from: data),
+              let rows = json["candles"] as? [[String: Any]] else {
+            return nil
+        }
+
+        let points = rows.compactMap { row -> ChartPoint? in
+            guard let time = NumericValue.positiveDouble(from: row["start"]),
+                  let price = NumericValue.positiveDouble(from: row["close"]) else {
+                return nil
+            }
+            return ChartPoint(time: time, price: price)
+        }
+        return SeriesUtilities.normalizedChartPoints(points)
+    }
+
     static func coinGeckoMarketChartPoints(from data: Data) -> [ChartPoint]? {
         guard let json = jsonDictionary(from: data),
               let rows = json["prices"] as? [[Any]] else {
@@ -101,6 +151,27 @@ enum MarketPayloadParser {
             return ChartPoint(time: timeMilliseconds / 1_000, price: price)
         }
         return SeriesUtilities.normalizedChartPoints(points)
+    }
+
+    private static func coinbasePrice(fromProduct payload: [String: Any]) -> PriceData? {
+        guard let price = NumericValue.positiveDouble(from: payload["price"]) else {
+            return nil
+        }
+
+        return PriceData(
+            price: price,
+            change24h: coinbasePercentage(from: payload["price_percentage_change_24h"]),
+            hasError: false
+        )
+    }
+
+    private static func coinbasePercentage(from value: Any?) -> Double? {
+        if let rawString = value as? String {
+            let trimmed = rawString.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleaned = trimmed.hasSuffix("%") ? String(trimmed.dropLast()) : trimmed
+            return NumericValue.finiteDouble(from: cleaned)
+        }
+        return NumericValue.finiteDouble(from: value)
     }
 
     private static func jsonDictionary(from data: Data) -> [String: Any]? {

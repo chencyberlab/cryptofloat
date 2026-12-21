@@ -1227,7 +1227,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let alert = NSAlert()
         alert.messageText = "Add Cryptocurrency"
-        alert.informativeText = "Enter the trading symbol (e.g., 'BTC', 'ETH', 'SOL', 'DOGE').\n\nKuCoin and Binance use USDT pairs. CoinGecko uses USD aggregate data for supported mapped symbols."
+        alert.informativeText = "Enter the trading symbol (e.g., 'BTC', 'ETH', 'SOL', 'DOGE').\n\nKuCoin and Binance use USDT pairs. Coinbase uses USD pairs. CoinGecko uses USD aggregate data for supported mapped symbols."
         alert.addButton(withTitle: "Add")
         alert.addButton(withTitle: "Cancel")
 
